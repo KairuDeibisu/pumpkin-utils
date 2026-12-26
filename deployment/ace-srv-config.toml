@@ -1,0 +1,16 @@
+[channels]
+global = "1579094925189062736"
+
+[chat.canned_responses]
+
+[chat.console_command]
+enabled = false
+
+[chat.player_list]
+delete_request = false
+
+[topic]
+enabled = false
+
+[linking]
+linked_role = ""

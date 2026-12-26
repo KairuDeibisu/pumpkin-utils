@@ -1,0 +1,14 @@
+[package]
+name = "pumpkin-utils"
+version = "0.5.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+md5 = "0.7"
+pumpkin-plugin-api = { git = "https://github.com/Pumpkin-MC/Pumpkin", rev = "38f9e0486149c8a34a728c9acf4db17f45a1ae19", package = "pumpkin-plugin-api" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wasip3 = "=0.9.0"
