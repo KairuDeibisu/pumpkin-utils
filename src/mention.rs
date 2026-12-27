@@ -1,8 +1,9 @@
-//! Highlights `@name` in chat, only for the player who is mentioned.
+//! Highlights `@name` in chat and plays a sound, only for the player who is mentioned.
 
 use pumpkin_plugin_api::{
     Context, EventHandler, Player, Server,
     events::{EventPriority, EventRef, PlayerChatViewerEvent},
+    host::sounds::{Sound, SoundCategory},
     text::TextComponent,
 };
 use serde_json::{Value, json};
@@ -23,6 +24,9 @@ impl EventHandler<PlayerChatViewerEvent> for Highlight {
         }
         let Ok(rendered) = TextComponent::from_json(&text.to_string()) else { return };
         chat.rendered = rendered;
+        if chat.player.get_id() != chat.viewer.get_id() {
+            chat.viewer.play_sound(Sound::BlockNoteBlockPling, SoundCategory::Players, 1.0, 1.5);
+        }
         _ = event.set(chat);
     }
 }
