@@ -701,7 +701,7 @@ impl Plugin for PumpkinUtils {
         context
             .register_command(
                 Command::new(
-                    &["back".into(), "return".into()],
+                    &["back".into()],
                     "Return to your previous teleport location",
                 )
                 .execute(Back),
@@ -1307,7 +1307,7 @@ impl CommandHandler for Help {
         _server: Server,
         _args: ConsumedArgs,
     ) -> Result<i32, CommandError> {
-        sender.send_message(TextComponent::text("Pumpkin Utils: type @name and press Tab to complete online players in Java chat. /pos show|hide, /spawn, /tpa <player>, /tpahere <player>, /tpaccept [player], /tpadeny, /tpacancel, /tpatoggle, /tpaignore <player>, /back or /return, /trash, /afk, /freecam (/exit to leave). Operators: /fly, /god, /feed, /feed auto on|off, /craft, /top, /repair, /stash, /unstash, /update. Console: /rollback. Admins: /setspawn, /spawn <player>, /spawn set <x> <y> <z>, /bedrock whitelist <Xbox gamertag>."));
+        sender.send_message(TextComponent::text("Pumpkin Utils: type @name and press Tab to complete online players in Java chat. /pos show|hide, /spawn, /tpa <player>, /tpahere <player>, /tpaccept [player], /tpadeny, /tpacancel, /tpatoggle, /tpaignore <player>, /back, /trash, /afk, /freecam (/exit to leave). Operators: /fly, /god, /feed, /feed auto on|off, /craft, /top, /repair, /stash, /unstash, /update. Console: /rollback. Admins: /setspawn, /spawn <player>, /spawn set <x> <y> <z>, /bedrock whitelist <Xbox gamertag>."));
         Ok(1)
     }
 }

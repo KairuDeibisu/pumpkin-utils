@@ -9,7 +9,7 @@ Pumpkin SMP plugin for player utilities and Bedrock whitelist management.
 | `/?` | Everyone | Show command help. |
 | `/pos show`, `/pos hide` | Everyone | Show or hide a live sidebar with dimension and block coordinates. |
 | `/spawn` | Everyone | Teleport to main spawn. |
-| `/back`, `/return` | Everyone | Return to the previous plugin teleport location. Each player has a 12-location, in-memory history. |
+| `/back` | Everyone | Return to the previous plugin teleport location. Each player has a 12-location, in-memory history. |
 | `/tpa <player>` | Everyone | Ask to teleport to another player. |
 | `/tpahere <player>` | Everyone | Ask another player to teleport to you. |
 | `/tpaccept [player]` | Everyone | Accept all pending incoming requests, or only the named player’s request. |
