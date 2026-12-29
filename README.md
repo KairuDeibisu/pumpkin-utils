@@ -18,7 +18,7 @@ Pumpkin SMP plugin for player utilities and Bedrock whitelist management.
 | `/tpatoggle` | Everyone | Toggle all incoming teleport requests. |
 | `/tpaignore <player>` | Everyone | Toggle ignoring requests from a named player. |
 | `/trash` | Everyone | Open a bin. Anything left in it is destroyed when it closes. |
-| `/afk` | Everyone | Toggle AFK. Players who do not press a movement key (WASD or jump) for 5 minutes are marked AFK automatically; walking or jumping clears it. Being pushed, knocked back or carried by water does not, and neither does looking around. AFK players show as `[AFK]` in the tab list and the change is announced to everyone. |
+| `/afk` | Everyone | Toggle AFK. Players who do not press a movement key (WASD or jump) for 5 minutes are marked AFK automatically; walking or jumping clears it. Being pushed, knocked back or carried by water does not, and neither does looking around. AFK players show as `[AFK]` in the tab list and the change is announced to everyone. They do not count toward the players needed to sleep through the night. |
 | `/fly` | Operators (level 2+) | Toggle flight. |
 | `/god` | Operators (level 2+) | Toggle invulnerability. |
 | `/feed` | Operators (level 2+) | Fill hunger and saturation. |

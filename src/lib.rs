@@ -19,6 +19,7 @@ use pumpkin_plugin_api::{
         CommandSuggestions, ConsumedArgs, StringType, SuggestionRequest,
     },
     commands::{CommandHandler, CommandSuggestionHandler},
+    common::BlockPos,
     events::{EventPriority, EventRef, PlayerInputEvent, PlayerJoinEvent, PlayerLeaveEvent},
     gui::Gui,
     permission::{Permission, PermissionDefault, PermissionLevel},
@@ -208,6 +209,37 @@ fn check_afk(server: &Server, players: &[Player]) {
     }
     for (player, away) in changes {
         set_afk(server, player, away);
+    }
+}
+
+// AFK players are left out of the players_sleeping_percentage game rule, unless they are in bed.
+fn check_sleep(players: &[Player]) {
+    let away: HashSet<String> = {
+        let state = lock();
+        let away = state.afk.iter().filter(|(_, afk)| afk.away_since.is_some());
+        away.map(|(id, _)| id.clone()).collect()
+    };
+    let mut changed = HashSet::new();
+    for player in players {
+        let ignored = away.contains(&key(player)) && !player.is_sleeping();
+        if player.is_sleeping_ignored() != ignored {
+            player.set_sleeping_ignored(ignored);
+            changed.insert(player.get_world().get_id());
+        }
+    }
+    if changed.is_empty() {
+        return;
+    }
+    // Pumpkin only counts again when someone gets in or out of bed, so one sleeper per world does.
+    for player in players.iter().filter(|player| player.is_sleeping()) {
+        if changed.remove(&player.get_world().get_id()) {
+            let (x, y, z) = player.get_position();
+            player.sleep(BlockPos {
+                x: x.floor() as i32,
+                y: y.floor() as i32,
+                z: z.floor() as i32,
+            });
+        }
     }
 }
 
@@ -817,6 +849,7 @@ impl Plugin for PumpkinUtils {
                 let online: HashSet<String> = players.iter().map(key).collect();
                 if tick % 2 == 0 {
                     check_afk(&server, &players);
+                    check_sleep(&players);
                     update::poll(&server);
                 }
                 let fed = { lock().auto_feed.clone() };
