@@ -31,6 +31,10 @@ Pumpkin SMP plugin for player utilities and Bedrock whitelist management.
 
 Teleport requests expire after two minutes. Position display, teleport requests, ignore settings, and return history reset when the plugin or server restarts. Main spawn is stored in the plugin data folder as `spawn.json` and survives restarts. When no custom spawn is set, `/spawn` uses the overworld spawn.
 
+## AppleSkin
+
+Players with the mod [AppleSkin](https://modrinth.com/mod/appleskin) see their exact saturation and exhaustion on the hunger bar. There is nothing to set up. If the plugin is reloaded while the server runs, players have to rejoin to see it again.
+
 ## Build and deployment
 
 The project builds as a `wasm32-wasip2` component against the Pumpkin source running on the SMP server. `/opt/pumpkin/pumpkin-server-source` links to `/opt/pumpkin/source`. The plugin's live path is `/var/lib/pumpkin/server/plugins/pumpkin-utils.wasm`.

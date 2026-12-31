@@ -1,3 +1,4 @@
+mod appleskin;
 mod craft;
 mod freecam;
 mod kit;
@@ -582,6 +583,7 @@ impl Plugin for PumpkinUtils {
         context.register_event_handler(MentionJoin, EventPriority::Normal, false);
         context.register_event_handler(MentionLeave, EventPriority::Normal, false);
         mention::register(&context);
+        appleskin::register(&context);
         context.register_event_handler(AfkInput, EventPriority::Normal, false);
         context.register_event_handler(freecam::DamageWatch, EventPriority::Highest, false);
         context.register_event_handler(freecam::LeaveWatch, EventPriority::Normal, false);
@@ -833,7 +835,12 @@ impl Plugin for PumpkinUtils {
         let camera_ticks = std::sync::atomic::AtomicU64::new(0);
         pumpkin_plugin_api::scheduler::schedule_repeating_task(1, 1, move |server| {
             let tick = camera_ticks.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            async move { freecam::tick(&server, tick % 20 == 0).await }
+            async move {
+                freecam::tick(&server, tick % 20 == 0).await;
+                if tick % 5 == 0 {
+                    appleskin::tick(&server, tick % 20 == 0).await;
+                }
+            }
         });
         let ticks = std::sync::atomic::AtomicU64::new(0);
         pumpkin_plugin_api::scheduler::schedule_repeating_task(10, 10, move |server| {
