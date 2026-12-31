@@ -279,13 +279,8 @@ impl CommandSuggestionHandler for OnlinePlayerSuggestions {
             .map(|value| CommandSuggestion {
                 value,
                 tooltip: None,
-            })
-            .collect();
-        CommandSuggestions {
-            start: request.start,
-            length: request.remaining.len() as u32,
-            values,
-        }
+            });
+        request.suggestions(values)
     }
 }
 fn find_player_id(server: &Server, id: &str) -> Option<Player> {
@@ -303,10 +298,9 @@ fn require_admin(sender: &CommandSender) -> Result<(), CommandError> {
         Err(CommandError::PermissionDenied)
     }
 }
-// Pumpkin reports a missing argument as an empty string.
 fn arg_name(args: &ConsumedArgs, name: &str) -> Option<String> {
-    match args.get_value(name) {
-        Arg::Simple(s) if !s.is_empty() => Some(s),
+    match args.try_get_value(name)? {
+        Arg::Simple(s) => Some(s),
         _ => None,
     }
 }
@@ -713,13 +707,14 @@ impl Plugin for PumpkinUtils {
         let spawn = Command::new(&["spawn".into()], "Teleport to spawn")
             .execute(SpawnSelf)
             .then(
-                CommandNode::literal("set").then(
+                CommandNode::literal("set").require_permission(ADMIN).then(
                     CommandNode::argument("position", &ArgumentType::Position3d)
                         .execute(SpawnSetPosition),
                 ),
             )
             .then(
                 CommandNode::argument("player", &ArgumentType::String(StringType::SingleWord))
+                    .require_permission(OP)
                     .suggest(OnlinePlayerSuggestions)
                     .execute(SpawnOther),
             );
@@ -986,7 +981,7 @@ impl CommandHandler for SpawnSetPosition {
     ) -> Result<i32, CommandError> {
         require_admin(&sender)?;
         let player = player_only(&sender)?;
-        let Arg::Pos3d(pos) = args.get_value("position") else {
+        let Some(Arg::Pos3d(pos)) = args.try_get_value("position") else {
             return fail("Usage: /spawn set <x> <y> <z>");
         };
         let mut location = current(&player);
