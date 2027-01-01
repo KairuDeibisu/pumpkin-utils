@@ -27,9 +27,15 @@ Pumpkin SMP plugin for player utilities and Bedrock whitelist management.
 | `/spawn <player>` | Permission level 2+ | Send an online player to spawn. |
 | `/setspawn` | Permission level 4 | Set spawn to your current location. |
 | `/spawn set <x> <y> <z>` | Permission level 4 | Set spawn to absolute or `~` relative coordinates in your dimension. |
-| `/bedrock whitelist <Xbox gamertag>` | Permission level 4 | Resolve the Xbox XUID and add its native Bedrock UUID to the SMP whitelist. |
+| `/bedrock whitelist add <Xbox gamertag>` | Permission level 4 | Resolve the Xbox XUID and add its native Bedrock UUID to the SMP whitelist. |
+| `/bedrock whitelist remove <Xbox gamertag>` | Permission level 4 | Remove a Bedrock player from the SMP whitelist. |
+| `/bedrock whitelist list` | Permission level 4 | List the Bedrock players on the SMP whitelist. |
 
 Teleport requests expire after two minutes. Position display, teleport requests, ignore settings, and return history reset when the plugin or server restarts. Main spawn is stored in the plugin data folder as `spawn.json` and survives restarts. When no custom spawn is set, `/spawn` uses the overworld spawn.
+
+## Tab list
+
+Java players see a header with the server's name and address, and a footer with the player count and TPS. They see everyone's ping in milliseconds next to their name, `[Owner]` in front of JustATempest and `[Mod]` in front of other operators, who are listed first. None of it shows in chat.
 
 ## AppleSkin
 

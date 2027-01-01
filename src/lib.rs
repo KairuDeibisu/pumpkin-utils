@@ -4,6 +4,7 @@ mod freecam;
 mod kit;
 mod landing;
 mod mention;
+mod tablist;
 mod update;
 
 use std::{
@@ -24,6 +25,7 @@ use pumpkin_plugin_api::{
     events::{EventPriority, EventRef, PlayerInputEvent, PlayerJoinEvent, PlayerLeaveEvent},
     gui::Gui,
     permission::{Permission, PermissionDefault, PermissionLevel},
+    player::{BedrockDisconnectReason, BedrockKickOptions},
     scoreboard::{BedrockDisplaySlot, BedrockSortOrder, DisplaySlot, RenderType},
     text::TextComponent,
     uuid,
@@ -123,6 +125,7 @@ struct MentionJoin;
 impl EventHandler<PlayerJoinEvent> for MentionJoin {
     async fn handle(&self, server: Server, event: EventRef<'_, PlayerJoinEvent>) {
         let Ok(event) = event.get() else { return };
+        tablist::joined(&key(&event.player));
         let joining = event.player.get_name();
         let players = server.get_all_players();
         let mut names: Vec<String> = players.iter().map(Player::get_name).collect();
@@ -152,17 +155,11 @@ impl EventHandler<PlayerLeaveEvent> for MentionLeave {
 }
 fn set_afk(server: &Server, player: &Player, away: bool) {
     let name = player.get_name();
-    let (tab, notice) = if away {
-        (
-            Some(TextComponent::from_legacy_string(&format!(
-                "\u{a7}7[AFK] {name}"
-            ))),
-            format!("\u{a7}7{name} is now AFK."),
-        )
+    let notice = if away {
+        format!("\u{a7}7{name} is now AFK.")
     } else {
-        (None, format!("\u{a7}7{name} is no longer AFK."))
+        format!("\u{a7}7{name} is no longer AFK.")
     };
-    player.set_tab_list_name(tab);
     for online in server.get_all_players() {
         online.send_system_message(TextComponent::from_legacy_string(&notice), false);
     }
@@ -696,10 +693,21 @@ impl Plugin for PumpkinUtils {
             )
             .await;
         let bedrock = Command::new(&["bedrock".into()], "Bedrock utilities").then(
-            CommandNode::literal("whitelist").then(
-                CommandNode::argument("gamertag", &ArgumentType::String(StringType::Greedy))
-                    .execute(AddBedrockPlayer),
-            ),
+            CommandNode::literal("whitelist")
+                .then(
+                    CommandNode::literal("add").then(
+                        CommandNode::argument("gamertag", &ArgumentType::String(StringType::Greedy))
+                            .execute(AddBedrockPlayer),
+                    ),
+                )
+                .then(
+                    CommandNode::literal("remove").then(
+                        CommandNode::argument("gamertag", &ArgumentType::String(StringType::Greedy))
+                            .suggest(BedrockWhitelistSuggestions)
+                            .execute(RemoveBedrockPlayer),
+                    ),
+                )
+                .then(CommandNode::literal("list").execute(ListBedrockPlayers)),
         );
         context.register_command(bedrock, ADMIN.to_owned()).await;
         let pos = Command::new(&["pos".into()], "Show or hide your coordinates")
@@ -852,6 +860,7 @@ impl Plugin for PumpkinUtils {
                 if tick % 2 == 0 {
                     check_afk(&server, &players);
                     check_sleep(&players);
+                    tablist::update(&server, &players, tick / 2);
                     update::poll(&server);
                 }
                 let fed = { lock().auto_feed.clone() };
@@ -885,6 +894,116 @@ impl Plugin for PumpkinUtils {
     }
 }
 
+fn gamertag(args: &ConsumedArgs) -> Result<String, CommandError> {
+    let name = arg_name(args, "gamertag").unwrap_or_default();
+    let name = name.trim();
+    let valid = |c: char| c.is_ascii_alphanumeric() || c == ' ' || c == '#';
+    if name.is_empty() || name.len() > 16 || !name.chars().all(valid) {
+        return Err(CommandError::CommandFailed(TextComponent::text(
+            "Enter a valid Xbox gamertag (up to 16 letters, digits, spaces, or #).",
+        )));
+    }
+    Ok(name.to_owned())
+}
+
+async fn lookup_bedrock_uuid(name: &str) -> Result<uuid::Uuid, CommandError> {
+    let xuid = lookup_xuid(name)
+        .await
+        .map_err(|m| CommandError::CommandFailed(TextComponent::text(&m)))?;
+    Ok(native_bedrock_uuid(xuid))
+}
+
+/// Name and UUID of every Bedrock player on the whitelist, sorted by name.
+fn whitelisted_bedrock(server: &Server) -> Vec<(String, uuid::Uuid)> {
+    let entries = server.get_whitelist_manager().list_entries().into_iter();
+    let mut players: Vec<_> = entries
+        .filter(|entry| is_native_bedrock(entry.uuid))
+        .map(|entry| (entry.name, entry.uuid))
+        .collect();
+    players.sort_by_key(|(name, _)| name.to_lowercase());
+    players
+}
+
+struct BedrockWhitelistSuggestions;
+impl CommandSuggestionHandler for BedrockWhitelistSuggestions {
+    async fn suggest(
+        &self,
+        _sender: CommandSender,
+        server: Server,
+        request: SuggestionRequest,
+    ) -> CommandSuggestions {
+        let prefix = request.remaining.to_lowercase();
+        let values = whitelisted_bedrock(&server)
+            .into_iter()
+            .filter(|(name, _)| name.to_lowercase().starts_with(&prefix))
+            .map(|(value, _)| CommandSuggestion {
+                value,
+                tooltip: None,
+            });
+        request.suggestions(values)
+    }
+}
+
+struct RemoveBedrockPlayer;
+impl CommandHandler for RemoveBedrockPlayer {
+    async fn handle(
+        &self,
+        sender: CommandSender,
+        server: Server,
+        args: ConsumedArgs,
+    ) -> Result<i32, CommandError> {
+        require_admin(&sender)?;
+        let name = gamertag(&args)?;
+        let listed = whitelisted_bedrock(&server)
+            .into_iter()
+            .find(|(listed, _)| listed.eq_ignore_ascii_case(&name));
+        let (name, id) = match listed {
+            Some(player) => player,
+            // They may have changed their gamertag since.
+            None => {
+                let id = lookup_bedrock_uuid(&name).await?;
+                (name, id)
+            }
+        };
+        let manager = server.get_whitelist_manager();
+        if !manager.remove_player(id) {
+            return fail(&format!("{name} is not on the SMP Bedrock whitelist."));
+        }
+        sender.send_message(TextComponent::text(&format!(
+            "Removed Xbox gamertag {name} from the SMP whitelist."
+        )));
+        // As /whitelist remove does on a server that enforces its whitelist.
+        if manager.is_enabled()
+            && server.get_op_manager().get_op(id).is_none()
+            && let Some(player) = server.get_player_by_uuid(id)
+            && let Some(bedrock) = player.as_bedrock()
+        {
+            let message = "You are not whitelisted on this server!";
+            bedrock.kick(BedrockKickOptions::new(BedrockDisconnectReason::Kicked, message)).await;
+        }
+        Ok(1)
+    }
+}
+
+struct ListBedrockPlayers;
+impl CommandHandler for ListBedrockPlayers {
+    async fn handle(
+        &self,
+        sender: CommandSender,
+        server: Server,
+        _args: ConsumedArgs,
+    ) -> Result<i32, CommandError> {
+        require_admin(&sender)?;
+        let names: Vec<_> = whitelisted_bedrock(&server).into_iter().map(|(name, _)| name).collect();
+        sender.send_message(TextComponent::text(&if names.is_empty() {
+            "There are no Bedrock players on the SMP whitelist.".to_owned()
+        } else {
+            format!("Bedrock players on the SMP whitelist ({}): {}", names.len(), names.join(", "))
+        }));
+        Ok(names.len() as i32)
+    }
+}
+
 struct AddBedrockPlayer;
 impl CommandHandler for AddBedrockPlayer {
     async fn handle(
@@ -894,24 +1013,9 @@ impl CommandHandler for AddBedrockPlayer {
         args: ConsumedArgs,
     ) -> Result<i32, CommandError> {
         require_admin(&sender)?;
-        let name = arg_name(&args, "gamertag").ok_or_else(|| {
-            CommandError::CommandFailed(TextComponent::text(
-                "Usage: /bedrock whitelist <Xbox gamertag>",
-            ))
-        })?;
-        let name = name.trim();
-        if name.is_empty()
-            || name.len() > 16
-            || !name
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == ' ' || c == '#')
-        {
-            return fail("Enter a valid Xbox gamertag (up to 16 letters, digits, spaces, or #).");
-        }
-        let xuid = lookup_xuid(name)
-            .await
-            .map_err(|m| CommandError::CommandFailed(TextComponent::text(&m)))?;
-        let id = native_bedrock_uuid(xuid);
+        let name = gamertag(&args)?;
+        let name = name.as_str();
+        let id = lookup_bedrock_uuid(name).await?;
         let manager = server.get_whitelist_manager();
         if manager.is_whitelisted(id) {
             sender.send_message(TextComponent::text(&format!(
@@ -1342,7 +1446,7 @@ impl CommandHandler for Help {
         _server: Server,
         _args: ConsumedArgs,
     ) -> Result<i32, CommandError> {
-        sender.send_message(TextComponent::text("Pumpkin Utils: type @name and press Tab to complete online players in Java chat. /pos show|hide, /spawn, /tpa <player>, /tpahere <player>, /tpaccept [player], /tpadeny, /tpacancel, /tpatoggle, /tpaignore <player>, /back, /trash, /afk, /freecam (/exit to leave). Operators: /fly, /god, /feed, /feed auto on|off, /craft, /top, /repair, /stash, /unstash, /update. Console: /rollback. Admins: /setspawn, /spawn <player>, /spawn set <x> <y> <z>, /bedrock whitelist <Xbox gamertag>."));
+        sender.send_message(TextComponent::text("Pumpkin Utils: type @name and press Tab to complete online players in Java chat. /pos show|hide, /spawn, /tpa <player>, /tpahere <player>, /tpaccept [player], /tpadeny, /tpacancel, /tpatoggle, /tpaignore <player>, /back, /trash, /afk, /freecam (/exit to leave). Operators: /fly, /god, /feed, /feed auto on|off, /craft, /top, /repair, /stash, /unstash, /update. Console: /rollback. Admins: /setspawn, /spawn <player>, /spawn set <x> <y> <z>, /bedrock whitelist add|remove <Xbox gamertag>, /bedrock whitelist list."));
         Ok(1)
     }
 }
@@ -1502,6 +1606,11 @@ fn native_bedrock_uuid(xuid: u64) -> uuid::Uuid {
         high: u64::from_be_bytes(bytes[..8].try_into().expect("eight bytes")),
         low: u64::from_be_bytes(bytes[8..].try_into().expect("eight bytes")),
     }
+}
+
+/// Java accounts have version 4 UUIDs.
+fn is_native_bedrock(id: uuid::Uuid) -> bool {
+    (id.high >> 12) & 0xf == 3
 }
 
 fn percent_encode(value: &str) -> String {
